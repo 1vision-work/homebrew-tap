@@ -51,5 +51,9 @@ cask "viskey@beta" do
     reset the permission and open VisKey again:
       tccutil reset Accessibility org.viskey.inputmethod
       open -a VisKey
+
+    If "Launch at login" is on, a plain `brew uninstall` keeps that login item
+    (it then fails quietly at each login). Turn the option off first, or use
+    `brew uninstall --cask --zap viskey@beta` to remove it with the settings.
   EOS
 end

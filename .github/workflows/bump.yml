@@ -1,6 +1,14 @@
 # Updates the VisKey casks when 1vision-work/VisKey publishes a release with its macOS .dmg.
 # Runs every hour, on demand, and when VisKey's publish.sh starts it (`gh workflow run`), and
 # commits straight to main with this repository's own GITHUB_TOKEN: no secret is needed.
+#
+# Two jobs, so the token that can push is never present while downloaded code runs:
+#   check   read-only token, no credentials in .git: reads the releases, verifies the .dmg
+#           (scripts/bump.sh: digest, Developer ID team, notarization), renders the casks, runs
+#           brew style/audit and a real install, launch and --zap uninstall. Hands over Casks/*.rb.
+#   commit  write token, runs no brew and no VisKey code: takes only Casks/viskey*.rb, checks they
+#           are what scripts/render_cask.sh writes, commits and pushes.
+# Actions are pinned to commit SHAs (comments give the tag).
 name: bump
 
 on:
@@ -9,17 +17,24 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: bump
   cancel-in-progress: false
 
 jobs:
-  bump:
+  check:
     runs-on: macos-15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.bump.outputs.changed }}
+      verified: ${{ steps.verified.outputs.ok }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Use this checkout as the 1vision-work/tap tap
         run: |
@@ -33,16 +48,19 @@ jobs:
         id: bump
         env:
           GH_TOKEN: ${{ github.token }}
+        # A cask that could not be updated (e.g. a .dmg that fails verification) does not hold
+        # back the other one; the job still fails at the end so the problem is seen.
         run: |
-          changed="$(bash scripts/bump.sh)"
+          status=0
+          changed="$(bash scripts/bump.sh)" || status=$?
           echo "$changed"
           {
             echo "changed<<EOF"
             echo "$changed"
             echo "EOF"
+            echo "failed=$status"
           } >> "$GITHUB_OUTPUT"
 
-      # A push made with GITHUB_TOKEN does not start tests.yml, so the same checks run here first.
       - name: Check the updated casks
         if: steps.bump.outputs.changed != ''
         env:
@@ -58,14 +76,67 @@ jobs:
             brew uninstall --cask --zap "1vision-work/tap/$token"
           done <<< "$CHANGED"
 
-      - name: Commit
+      - name: Casks verified
+        id: verified
         if: steps.bump.outputs.changed != ''
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.bump.outputs.changed != ''
+        with:
+          name: casks
+          path: Casks/viskey*.rb
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Fail if a cask could not be updated
+        if: steps.bump.outputs.failed != '0'
+        run: |
+          echo "scripts/bump.sh exited with ${{ steps.bump.outputs.failed }}: see 'Check the releases'"
+          exit 1
+
+  commit:
+    needs: check
+    # Runs when the changed casks passed every check, also if the other cask failed.
+    if: always() && needs.check.outputs.verified == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: casks
+          path: ${{ runner.temp }}/casks
+
+      # Only the two cask files are taken over, and only if they are exactly the template's output.
+      - name: Take the casks
+        run: |
+          for f in "$RUNNER_TEMP"/casks/*; do
+            case "$(basename "$f")" in
+              viskey.rb|viskey@beta.rb) cp "$f" Casks/ ;;
+              *) echo "unexpected file $(basename "$f")"; exit 1 ;;
+            esac
+          done
+          bash scripts/check_rendered.sh
+          git status --short
+
+      - name: Commit and push
         env:
-          CHANGED: ${{ steps.bump.outputs.changed }}
+          CHANGED: ${{ needs.check.outputs.changed }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
           msg="$(awk '{printf "%s%s %s", (NR>1 ? ", " : ""), $1, $2}' <<< "$CHANGED")"
           git commit -m "$msg"
-          git push origin HEAD:main
+          # The branch the run is for: main on the schedule; a test branch with workflow_dispatch --ref.
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"

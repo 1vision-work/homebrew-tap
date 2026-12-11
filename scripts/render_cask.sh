@@ -97,6 +97,10 @@ ${livecheck}
     reset the permission and open VisKey again:
       tccutil reset Accessibility org.viskey.inputmethod
       open -a VisKey
+
+    If "Launch at login" is on, a plain \`brew uninstall\` keeps that login item
+    (it then fails quietly at each login). Turn the option off first, or use
+    \`brew uninstall --cask --zap ${token}\` to remove it with the settings.
   EOS
 end
 EOF
