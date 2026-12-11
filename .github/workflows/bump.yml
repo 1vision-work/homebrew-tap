@@ -1,0 +1,71 @@
+# Updates the VisKey casks when 1vision-work/VisKey publishes a release with its macOS .dmg.
+# Runs every hour, on demand, and when VisKey's publish.sh starts it (`gh workflow run`), and
+# commits straight to main with this repository's own GITHUB_TOKEN: no secret is needed.
+name: bump
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use this checkout as the 1vision-work/tap tap
+        run: |
+          taps="$(brew --repository)/Library/Taps/1vision-work"
+          mkdir -p "$taps"
+          rm -rf "$taps/homebrew-tap"
+          ln -s "$GITHUB_WORKSPACE" "$taps/homebrew-tap"
+          brew trust --tap 1vision-work/tap
+
+      - name: Check the releases
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          changed="$(bash scripts/bump.sh)"
+          echo "$changed"
+          {
+            echo "changed<<EOF"
+            echo "$changed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # A push made with GITHUB_TOKEN does not start tests.yml, so the same checks run here first.
+      - name: Check the updated casks
+        if: steps.bump.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.bump.outputs.changed }}
+        run: |
+          bash scripts/check_rendered.sh
+          brew style 1vision-work/tap
+          while read -r token version; do
+            brew audit --cask --strict --online "1vision-work/tap/$token"
+            brew install --cask "1vision-work/tap/$token"
+            # Offscreen UI render, then exit (no event tap, no permission prompt); perl kills a hang.
+            perl -e 'alarm shift; exec @ARGV' 120 /Applications/VisKey.app/Contents/MacOS/VisKey --ui-snapshot "$RUNNER_TEMP/shots-$token"
+            brew uninstall --cask --zap "1vision-work/tap/$token"
+          done <<< "$CHANGED"
+
+      - name: Commit
+        if: steps.bump.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.bump.outputs.changed }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks
+          msg="$(awk '{printf "%s%s %s", (NR>1 ? ", " : ""), $1, $2}' <<< "$CHANGED")"
+          git commit -m "$msg"
+          git push origin HEAD:main

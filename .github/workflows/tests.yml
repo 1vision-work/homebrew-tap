@@ -1,0 +1,51 @@
+# Lint, audit and a real install of every cask, on each push and pull request.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  casks:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use this checkout as the 1vision-work/tap tap
+        run: |
+          taps="$(brew --repository)/Library/Taps/1vision-work"
+          mkdir -p "$taps"
+          rm -rf "$taps/homebrew-tap"
+          ln -s "$GITHUB_WORKSPACE" "$taps/homebrew-tap"
+          brew trust --tap 1vision-work/tap
+
+      - name: Casks match the template
+        run: bash scripts/check_rendered.sh
+
+      - name: brew style
+        run: brew style 1vision-work/tap
+
+      # Not --new: that adds the homebrew/cask notability rule (stars/forks), which is why VisKey
+      # is in its own tap in the first place.
+      - name: brew audit
+        run: |
+          for cask in Casks/*.rb; do
+            brew audit --cask --strict --online "1vision-work/tap/$(basename "$cask" .rb)"
+          done
+
+      - name: Install, launch, uninstall --zap
+        run: |
+          for cask in Casks/*.rb; do
+            token="1vision-work/tap/$(basename "$cask" .rb)"
+            brew install --cask "$token"
+            test -d /Applications/VisKey.app
+            # Offscreen UI render, then exit (no event tap, no permission prompt); perl kills a hang.
+            perl -e 'alarm shift; exec @ARGV' 120 /Applications/VisKey.app/Contents/MacOS/VisKey --ui-snapshot "$RUNNER_TEMP/shots-$(basename "$cask" .rb)"
+            brew uninstall --cask --zap "$token"
+            test ! -e /Applications/VisKey.app
+          done
