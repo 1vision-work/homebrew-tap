@@ -9,6 +9,8 @@ brew install --cask 1vision-work/tap/viskey@beta
 
 Writing the full name (`1vision-work/tap/...`) taps this repository and tells Homebrew to trust it
 in one step. Homebrew 7 does not load casks from a third-party tap that you have not trusted.
+The casks use Homebrew 7 syntax: if Homebrew reports `Cask 'viskey@beta' is unreadable`, run
+`brew update` and try again (`brew install` normally updates Homebrew by itself first).
 
 | Cask | Follows |
 | :--- | :--- |

@@ -10,12 +10,14 @@ mkdir -p "${work}/scripts"
 cp "${root}/scripts/render_cask.sh" "${work}/scripts/"
 
 status=0
-for cask in "${root}"/Casks/*.rb; do
+for cask in "${root}"/Casks/*.rb
+do
   token="$(basename "${cask}" .rb)"
   version="$(sed -n 's/^  version "\(.*\)"$/\1/p' "${cask}")"
   sha256="$(sed -n 's/^  sha256 "\(.*\)"$/\1/p' "${cask}")"
   bash "${work}/scripts/render_cask.sh" "${token}" "${version}" "${sha256}" >/dev/null
-  if ! diff -u "${work}/Casks/${token}.rb" "${cask}"; then
+  if ! diff -u "${work}/Casks/${token}.rb" "${cask}"
+  then
     echo "Casks/${token}.rb differs from scripts/render_cask.sh: change the template and render again" >&2
     status=1
   fi

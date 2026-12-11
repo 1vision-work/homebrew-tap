@@ -50,7 +50,7 @@ jobs:
         run: |
           bash scripts/check_rendered.sh
           brew style 1vision-work/tap
-          while read -r token version; do
+          while read -r token _; do
             brew audit --cask --strict --online "1vision-work/tap/$token"
             brew install --cask "1vision-work/tap/$token"
             # Offscreen UI render, then exit (no event tap, no permission prompt); perl kills a hang.
