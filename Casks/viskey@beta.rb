@@ -1,6 +1,6 @@
 cask "viskey@beta" do
-  version "1.1.0-beta.7"
-  sha256 "1b116e5cb946cf35d708e94f8a401ad7a12a11277c7f966c8f6c83648c7baae1"
+  version "1.1.0-beta.8"
+  sha256 "2013e57228d31e380358fdf900cf652929b3833a4c978cb6e3af6723dcf8c1bd"
 
   url "https://github.com/1vision-work/VisKey/releases/download/v#{version}/VisKey-#{version}-macOS.dmg"
   name "VisKey"
