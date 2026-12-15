@@ -7,7 +7,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 mkdir -p "${work}/scripts"
-cp "${root}/scripts/render_cask.sh" "${work}/scripts/"
+cp "${root}/scripts/render_cask.sh" "${root}/scripts/render_ai_disk_keeper.sh" "${work}/scripts/"
 
 status=0
 for cask in "${root}"/Casks/*.rb
@@ -15,7 +15,11 @@ do
   token="$(basename "${cask}" .rb)"
   version="$(sed -n 's/^  version "\(.*\)"$/\1/p' "${cask}")"
   sha256="$(sed -n 's/^  sha256 "\(.*\)"$/\1/p' "${cask}")"
-  bash "${work}/scripts/render_cask.sh" "${token}" "${version}" "${sha256}" >/dev/null
+  case "${token}" in
+    ai-disk-keeper) renderer=render_ai_disk_keeper.sh ;;
+    *) renderer=render_cask.sh ;;
+  esac
+  bash "${work}/scripts/${renderer}" "${token}" "${version}" "${sha256}" >/dev/null
   if ! diff -u "${work}/Casks/${token}.rb" "${cask}"
   then
     echo "Casks/${token}.rb differs from scripts/render_cask.sh: change the template and render again" >&2

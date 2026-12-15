@@ -43,11 +43,22 @@ jobs:
       - name: Install, launch, uninstall --zap
         run: |
           for cask in Casks/*.rb; do
-            token="1vision-work/tap/$(basename "$cask" .rb)"
+            name="$(basename "$cask" .rb)"
+            token="1vision-work/tap/$name"
             brew install --cask "$token"
-            test -d /Applications/VisKey.app
-            # Offscreen UI render, then exit (no event tap, no permission prompt); perl kills a hang.
-            perl -e 'alarm shift; exec @ARGV' 120 /Applications/VisKey.app/Contents/MacOS/VisKey --ui-snapshot "$RUNNER_TEMP/shots-$(basename "$cask" .rb)"
+            case "$name" in
+              ai-disk-keeper)
+                test -d "/Applications/AI Disk Keeper.app"
+                ;;
+              *)
+                test -d /Applications/VisKey.app
+                # Offscreen UI render, then exit (no event tap, no permission prompt); perl kills a hang.
+                perl -e 'alarm shift; exec @ARGV' 120 /Applications/VisKey.app/Contents/MacOS/VisKey --ui-snapshot "$RUNNER_TEMP/shots-$name"
+                ;;
+            esac
             brew uninstall --cask --zap "$token"
-            test ! -e /Applications/VisKey.app
+            case "$name" in
+              ai-disk-keeper) test ! -e "/Applications/AI Disk Keeper.app" ;;
+              *) test ! -e /Applications/VisKey.app ;;
+            esac
           done
