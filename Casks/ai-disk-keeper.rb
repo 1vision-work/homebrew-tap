@@ -1,6 +1,6 @@
 cask "ai-disk-keeper" do
-  version "1.0.0"
-  sha256 "2bc97aef29e930156a70e2a61d97d4f6c4aa73227dd68cdd620930f2b887f201"
+  version "1.0.1"
+  sha256 "4012f5fa0456e86b2675fe18150d41979cde001a30124c8c16007e8b61529982"
 
   url "https://github.com/datntpro/ai-disk-keeper/releases/download/v#{version}/AI-Disk-Keeper-#{version}.dmg"
   name "AI Disk Keeper"
